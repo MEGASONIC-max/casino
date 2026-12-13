@@ -1,0 +1,245 @@
+<!-- language: HTML, file: public/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CASINO TERMINAL</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --panel: #121218;
+            --accent: #00ff88;
+            --danger: #ff3366;
+            --text: #e0e0e0;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .header {
+            width: 100%;
+            padding: 20px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--accent);
+            border-bottom: 1px solid #222;
+            letter-spacing: 2px;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .balance-box {
+            background: var(--panel);
+            border: 1px solid var(--accent);
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+        .balance-box h2 { margin: 0; font-size: 14px; color: #888; }
+        .balance-box h1 { margin: 10px 0 0; font-size: 32px; color: var(--accent); }
+        
+        .control-group {
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #222;
+        }
+        input {
+            width: 100%;
+            padding: 15px;
+            background: #000;
+            border: 1px solid #333;
+            color: white;
+            font-family: 'Space Mono', monospace;
+            box-sizing: border-box;
+            font-size: 16px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+        input:focus { outline: none; border-color: var(--accent); }
+        
+        .btn-row {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 15px;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            font-family: 'Space Mono', monospace;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        button:hover { opacity: 0.8; }
+        button:disabled { background: #333; color: #666; cursor: not-allowed; }
+        
+        .btn-danger { background: var(--danger); color: #fff; }
+        
+        .result {
+            text-align: center;
+            font-size: 18px;
+            margin-top: 20px;
+            min-height: 25px;
+            font-weight: bold;
+        }
+        .win { color: var(--accent); }
+        .loss { color: var(--danger); }
+        
+        .logs {
+            background: #000;
+            padding: 15px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #888;
+            height: 100px;
+            overflow-y: auto;
+            border: 1px solid #222;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">CASINO TERMINAL</div>
+
+    <div class="container">
+        <div class="balance-box">
+            <h2>AVAILABLE BALANCE</h2>
+            <h1 id="balance">---</h1>
+        </div>
+
+        <div class="control-group">
+            <input type="number" id="stake" placeholder="ENTER STAKE (MIN 10)" min="10">
+            <div class="btn-row">
+                <button onclick="play('heads')">HEADS (2X)</button>
+                <button onclick="play('tails')">TAILS (2X)</button>
+            </div>
+            <div class="result" id="result"></div>
+        </div>
+
+        <div class="control-group">
+            <div class="btn-row">
+                <button onclick="deposit()" style="background:#333; color:#fff;">DEPOSIT (MIN 10)</button>
+                <button onclick="withdraw()" class="btn-danger">WITHDRAW (MIN 100)</button>
+            </div>
+        </div>
+
+        <div class="logs" id="logs">
+            > System initialized.<br>
+            > Waiting for action...
+        </div>
+    </div>
+
+    <script>
+        function log(msg) {
+            const logs = document.getElementById('logs');
+            logs.innerHTML += `> ${msg}<br>`;
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        async function loadUser() {
+            const res = await fetch('/api/user');
+            if (res.status === 401) {
+                document.body.innerHTML = '<h1 style="color:red; text-align:center; margin-top:50px;">UNAUTHORIZED ACCESS</h1><p style="text-align:center;">Please enter via the Telegram bot.</p>';
+                return;
+            }
+            const user = await res.json();
+            document.getElementById('balance').innerText = `${user.balance} STARS`;
+            log(`Authenticated as ID: ${user.id}`);
+        }
+
+        async function play(choice) {
+            const amount = parseInt(document.getElementById('stake').value);
+            if (!amount || amount < 10) return alert('Minimum stake is 10 Stars.');
+            
+            const btnRow = document.querySelector('.btn-row');
+            const btns = btnRow.querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+
+            const res = await fetch('/api/play', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ choice, amount })
+            });
+
+            const data = await res.json();
+            btns.forEach(b => b.disabled = false);
+
+            if (data.success) {
+                document.getElementById('balance').innerText = `${data.newBalance} STARS`;
+                const resDiv = document.getElementById('result');
+                
+                if (data.win) {
+                    resDiv.className = 'result win';
+                    resDiv.innerText = `LANDED ON ${data.result.toUpperCase()}. WON ${data.winnings} STARS.`;
+                    log(`WON ${data.winnings} on ${data.result}.`);
+                } else {
+                    resDiv.className = 'result loss';
+                    resDiv.innerText = `LANDED ON ${data.result.toUpperCase()}. LOST ${amount} STARS.`;
+                    log(`LOST ${amount} on ${data.result}.`);
+                }
+            } else {
+                alert(data.message);
+            }
+        }
+
+        async function deposit() {
+            const amount = parseInt(document.getElementById('stake').value);
+            if (!amount || amount < 10) return alert('Minimum deposit is 10 Stars.');
+
+            const res = await fetch('/api/deposit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ amount })
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('balance').innerText = `${data.balance} STARS`;
+                log(`DEPOSITED ${amount} STARS.`);
+            } else {
+                alert(data.message);
+            }
+        }
+
+        async function withdraw() {
+            const amount = parseInt(document.getElementById('stake').value);
+            if (!amount || amount < 100) return alert('Minimum withdrawal is 100 Stars.');
+
+            const res = await fetch('/api/withdraw', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ amount })
+            });
+            const data = await res.json();
+            if (data.success) {
+                log(`WITHDRAWAL REQUEST FOR ${amount} STARS SUBMITTED.`);
+                alert(data.message);
+                loadUser();
+            } else {
+                alert(data.message);
+            }
+        }
+
+        loadUser();
+    </script>
+</body>
+</html>
